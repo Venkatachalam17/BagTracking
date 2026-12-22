@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Airport Baggage Detection</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <main class="container">
+        <h1>Airport Baggage Detection</h1>
+
+        <form id="upload-form" class="upload-card">
+            <label for="video">Choose a baggage video</label>
+            <input id="video" name="video" type="file"
+                   accept="video/mp4,video/x-msvideo,video/quicktime,video/x-matroska" required>
+            <button id="process-button" type="submit">Process Video</button>
+        </form>
+
+        <p id="status" class="status"></p>
+
+        <section id="result" class="result" hidden>
+            <div class="count-card">
+                <span>Total unique baggage detected</span>
+                <strong id="baggage-count">0</strong>
+            </div>
+            <p id="frame-count"></p>
+            <video id="output-video" controls></video>
+        </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

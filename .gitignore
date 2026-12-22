@@ -1,0 +1,23 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache and build files
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Generated or uploaded videos
+uploads/
+outputs/
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Downloaded YOLO model weights
+*.pt
+yolov8n.pt
