@@ -48,7 +48,8 @@ async def process_upload(video: UploadFile = File(...)):
             upload_path,
             output_path=output_path,
             show_window=False,
-            confidence_threshold=0.15,
+            confidence_threshold=0.35,
+            frame_stride=2,
         )
         return {
             "baggage_count": result["baggage_count"],

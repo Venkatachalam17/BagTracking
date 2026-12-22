@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import cv2
-import math
+from functools import lru_cache
 
 
 # COCO class IDs used by pretrained YOLO models.
@@ -13,16 +13,22 @@ BAGGAGE_CLASS_NAMES = {
 }
 
 
-def process_video(video_path, output_path=None, model_name="yolov8n.pt",
-                  show_window=True, confidence_threshold=0.15):
-    """Detect baggage in a video and save the annotated result."""
+@lru_cache(maxsize=1)
+def load_model(model_name):
+    """Load the pretrained YOLO model once and reuse it for later videos."""
     try:
         from ultralytics import YOLO
     except ImportError:
         raise RuntimeError(
             "Ultralytics is not installed. Run: pip install -r requirements.txt"
         )
+    return YOLO(model_name)
 
+
+def process_video(video_path, output_path=None, model_name="yolov8n.pt",
+                  show_window=True, confidence_threshold=0.35,
+                  frame_stride=2):
+    """Detect baggage in a video and save the annotated result."""
     video_path = Path(video_path)
     if not video_path.is_file():
         raise FileNotFoundError(f"Video file not found: {video_path}")
@@ -65,11 +71,8 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
         writer.release()
         raise RuntimeError("Could not create the output video.")
 
-    model = YOLO(model_name)
-    maximum_baggage_count = 0
-    next_track_id = 1
-    active_tracks = {}
-    seen_track_ids = set()
+    model = load_model(model_name)
+    track_seen_frames = {}
     frame_count = 0
 
     try:
@@ -79,50 +82,36 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
                 break
 
             frame_count += 1
-            results = model(
+            if frame_count % frame_stride != 0:
+                writer.write(frame)
+                if show_window:
+                    cv2.imshow("Airport Baggage Detection", frame)
+                    if cv2.waitKey(1) & 0xFF == ord("q"):
+                        break
+                continue
+
+            results = model.track(
                 frame,
                 conf=confidence_threshold,
                 classes=[24, 26, 28],
+                imgsz=480,
+                persist=True,
+                tracker="bytetrack.yaml",
                 verbose=False,
             )
-            baggage_count = 0
-            unmatched_tracks = set(active_tracks)
-            frame_track_ids = set()
 
             for box in results[0].boxes:
                 class_id = int(box.cls[0])
                 if class_id not in BAGGAGE_CLASS_IDS:
                     continue
+                if box.id is None:
+                    continue
 
                 confidence = float(box.conf[0])
                 x1, y1, x2, y2 = map(int, box.xyxy[0])
                 class_name = BAGGAGE_CLASS_NAMES[class_id]
-                center_x = (x1 + x2) // 2
-                center_y = (y1 + y2) // 2
-
-                # Match this box to a nearby box from the previous frame.
-                # This keeps the same bag from being counted repeatedly.
-                track_id = None
-                nearest_distance = max(width, height) * 0.12
-                for existing_id in unmatched_tracks:
-                    previous_x, previous_y, missed_frames = active_tracks[existing_id]
-                    distance = math.hypot(
-                        center_x - previous_x,
-                        center_y - previous_y,
-                    )
-                    if distance < nearest_distance:
-                        nearest_distance = distance
-                        track_id = existing_id
-
-                if track_id is None:
-                    track_id = next_track_id
-                    next_track_id += 1
-
-                unmatched_tracks.discard(track_id)
-                active_tracks[track_id] = (center_x, center_y, 0)
-                seen_track_ids.add(track_id)
-                frame_track_ids.add(track_id)
-                baggage_count = len(frame_track_ids)
+                track_id = int(box.id[0])
+                track_seen_frames[track_id] = track_seen_frames.get(track_id, 0) + 1
 
                 cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
                 label = f"{class_name} {confidence:.2f}"
@@ -137,32 +126,18 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
                     2,
                 )
 
-            # A track can disappear briefly, so allow several missed frames.
-            for track_id in list(active_tracks):
-                if track_id not in frame_track_ids:
-                    previous_x, previous_y, missed_frames = active_tracks[track_id]
-                    missed_frames += 1
-                    if missed_frames > 10:
-                        del active_tracks[track_id]
-                    else:
-                        active_tracks[track_id] = (
-                            previous_x,
-                            previous_y,
-                            missed_frames,
-                        )
-
+            confirmed_count = sum(
+                1 for seen_count in track_seen_frames.values()
+                if seen_count >= 3
+            )
             cv2.putText(
                 frame,
-                f"Baggage count: {len(seen_track_ids)}",
+                f"Baggage count: {confirmed_count}",
                 (20, 40),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.8,
                 (0, 0, 255),
                 2,
-            )
-            maximum_baggage_count = max(
-                maximum_baggage_count,
-                baggage_count,
             )
 
             writer.write(frame)
@@ -178,7 +153,10 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
 
     return {
         "frame_count": frame_count,
-        "baggage_count": len(seen_track_ids) if seen_track_ids else maximum_baggage_count,
+        "baggage_count": sum(
+            1 for seen_count in track_seen_frames.values()
+            if seen_count >= 3
+        ),
         "output_video": str(output_path),
     }
 
