@@ -1,6 +1,6 @@
 # Airport Baggage Detection
 
-A beginner-friendly Python project that detects suitcases, backpacks, and handbags in videos.
+A beginner-friendly Python project that detects and tracks suitcases, backpacks, and handbags in videos with YOLO and ByteTrack.
 
 ## Setup
 
@@ -28,4 +28,19 @@ uvicorn app:app --reload
 
 Open `http://127.0.0.1:8000`, select a video, and press **Process Video**.
 
-The displayed baggage count is the maximum number of baggage detections in any one frame. This module does not track objects or add duplicate counts for the same bag across frames.
+Each tracked bag has a sequential ID drawn on the output video, starting from 1. Brief false detections are hidden until they appear for three frames. ByteTrack keeps track of the same bag internally across consecutive frames, and the confirmed display ID stays the same throughout the video.
+
+## Virtual line counting
+
+The default counting line is placed 55 percent from the top of the video. A bag is
+counted once when the centre of its bounding box crosses the line in either direction.
+Suitcases, backpacks, and handbags are counted separately.
+
+```powershell
+python baggage_detector.py "path\to\video.mp4" --line-position 0.55
+python baggage_detector.py "path\to\video.mp4" --line-orientation vertical --line-position 0.50
+```
+
+The dashboard has a **Horizontal line** or **Vertical line** button under the video
+selector. The line position accepts values from `0.05` to `0.95`; it is measured
+from the top for horizontal lines and from the left for vertical lines.

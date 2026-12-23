@@ -14,16 +14,29 @@
             <label for="video">Choose a baggage video</label>
             <input id="video" name="video" type="file"
                    accept="video/mp4,video/x-msvideo,video/quicktime,video/x-matroska" required>
+
+            <fieldset class="line-options">
+                <legend>Counting line direction</legend>
+                <label>
+                    <input type="radio" name="line_orientation" value="horizontal" checked>
+                    Horizontal line
+                </label>
+                <label>
+                    <input type="radio" name="line_orientation" value="vertical">
+                    Vertical line
+                </label>
+            </fieldset>
+
+            <label for="line-position">Line position</label>
+            <input id="line-position" name="line_position" type="number"
+                   min="0.05" max="0.95" step="0.05" value="0.55"
+                   title="0.05 is near the top or left; 0.95 is near the bottom or right">
             <button id="process-button" type="submit">Process Video</button>
         </form>
 
         <p id="status" class="status"></p>
 
         <section id="result" class="result" hidden>
-            <div class="count-card">
-                <span>Total unique baggage detected</span>
-                <strong id="baggage-count">0</strong>
-            </div>
             <p id="frame-count"></p>
             <video id="output-video" controls></video>
         </section>

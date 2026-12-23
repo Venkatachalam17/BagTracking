@@ -2,7 +2,7 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -28,7 +28,11 @@ def dashboard(request: Request):
 
 
 @app.post("/process")
-async def process_upload(video: UploadFile = File(...)):
+async def process_upload(
+    video: UploadFile = File(...),
+    line_orientation: str = Form("horizontal"),
+    line_position: float = Form(0.55),
+):
     if not video.filename:
         return {"error": "Please choose a video file."}
 
@@ -49,14 +53,16 @@ async def process_upload(video: UploadFile = File(...)):
             output_path=output_path,
             show_window=False,
             confidence_threshold=0.35,
-            frame_stride=2,
+            line_position=line_position,
+            line_orientation=line_orientation,
         )
         return {
-            "baggage_count": result["baggage_count"],
             "frame_count": result["frame_count"],
             "video_url": f"/outputs/{output_name}",
+            "total_count": result["total_count"],
+            "category_counts": result["category_counts"],
         }
-    except (FileNotFoundError, RuntimeError) as error:
+    except (FileNotFoundError, RuntimeError, ValueError) as error:
         return {"error": str(error)}
     finally:
         video.file.close()

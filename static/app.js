@@ -1,7 +1,6 @@
 const form = document.getElementById("upload-form");
 const statusText = document.getElementById("status");
 const resultSection = document.getElementById("result");
-const countText = document.getElementById("baggage-count");
 const frameText = document.getElementById("frame-count");
 const outputVideo = document.getElementById("output-video");
 const processButton = document.getElementById("process-button");
@@ -25,7 +24,6 @@ form.addEventListener("submit", async (event) => {
             throw new Error(data.error || "Unable to process the video.");
         }
 
-        countText.textContent = data.baggage_count;
         frameText.textContent = `Processed ${data.frame_count} frames`;
         outputVideo.src = data.video_url;
         resultSection.hidden = false;
