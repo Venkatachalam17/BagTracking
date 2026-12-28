@@ -44,3 +44,28 @@ python baggage_detector.py "path\to\video.mp4" --line-orientation vertical --lin
 The dashboard has a **Horizontal line** or **Vertical line** button under the video
 selector. The line position accepts values from `0.05` to `0.95`; it is measured
 from the top for horizontal lines and from the left for vertical lines.
+
+## SQLite baggage events
+
+Importing `src.database` automatically creates `database/baggage.db` and the
+`baggage_events` table. Store and retrieve events with:
+
+```python
+from src.database import insert_baggage_event, get_baggage_events
+
+insert_baggage_event(
+    session_id="session-001",
+    tracking_id="101",
+    category="Suitcase",
+    direction="In",
+    crossed_at="2026-12-28 12:14:36",
+)
+
+events = get_baggage_events("session-001")
+```
+
+Run the database tests:
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
