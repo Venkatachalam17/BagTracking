@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 
 from src.database import (
+    create_processing_session,
     get_baggage_events,
+    get_processing_session,
     insert_baggage_event,
 )
 
@@ -63,6 +65,19 @@ class DatabaseTest(unittest.TestCase):
                 "2026-12-28 12:21:00",
                 db_path=self.db_path,
             )
+
+    def test_processing_session_is_stored_and_retrieved(self):
+        create_processing_session(
+            "session-003",
+            "airport.mp4",
+            "horizontal",
+            0.55,
+            db_path=self.db_path,
+        )
+
+        session = get_processing_session("session-003", db_path=self.db_path)
+        self.assertEqual(session["video_name"], "airport.mp4")
+        self.assertEqual(session["status"], "queued")
 
 
 if __name__ == "__main__":

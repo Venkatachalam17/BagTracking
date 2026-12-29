@@ -1,71 +1,127 @@
-# Airport Baggage Detection
+# Airport Baggage and Luggage Analytics
 
-A beginner-friendly Python project that detects and tracks suitcases, backpacks, and handbags in videos with YOLO and ByteTrack.
+A complete FastAPI application that uploads baggage videos, runs YOLO + ByteTrack
+detection and tracking, counts unique virtual-line crossings, stores events in SQLite,
+and presents live database analytics in an HTML/CSS/JavaScript dashboard.
 
-## Setup
+## Technology
+
+- Python 3.10+
+- FastAPI and Uvicorn
+- YOLO/Ultralytics
+- ByteTrack
+- OpenCV
+- SQLite
+- Pandas and NumPy
+- HTML, CSS, JavaScript and Chart.js
+
+## Project structure
+
+```text
+BagTracking/
+├── src/
+│   ├── __init__.py
+│   ├── database.py
+│   ├── analytics.py
+│   └── video_processor.py
+├── templates/
+│   └── index.html
+├── static/
+│   ├── css/style.css
+│   └── js/dashboard.js
+├── database/baggage.db
+├── uploads/
+├── outputs/
+├── tests/
+│   ├── test_database.py
+│   └── test_analytics.py
+├── app.py
+├── baggage_detector.py
+├── requirements.txt
+└── README.md
+```
+
+## Installation
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
+cd "D:\Venkat2\Venkat's Directory\Projects\BagTracking"
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-The first run downloads the pretrained `yolov8n.pt` model.
+The existing YOLO weights/model configuration are preserved. The first model use
+may download or initialize required model assets.
 
-## Run the command-line detector
-
-```powershell
-python baggage_detector.py "path\to\video.mp4"
-```
-
-Press `Q` to close the video window. The annotated video is saved in the `outputs` folder.
-
-## Run the dashboard
+## Run
 
 ```powershell
 uvicorn app:app --reload
 ```
 
-Open `http://127.0.0.1:8000`, select a video, and press **Process Video**.
+Open <http://127.0.0.1:8000>.
 
-Each tracked bag has a sequential ID drawn on the output video, starting from 1. Brief false detections are hidden until they appear for three frames. ByteTrack keeps track of the same bag internally across consecutive frames, and the confirmed display ID stays the same throughout the video.
+Upload an MP4, AVI, MOV or MKV video, select the virtual-line direction and
+position, and start processing. Processing runs in a background worker rather than
+blocking the dashboard request.
 
-## Virtual line counting
+## Processing workflow
 
-The default counting line is placed 55 percent from the top of the video. A bag is
-counted once when the centre of its bounding box crosses the line in either direction.
-Suitcases, backpacks, and handbags are counted separately.
+1. A video is uploaded and assigned a unique processing session.
+2. YOLO detects suitcases, backpacks and handbags.
+3. ByteTrack assigns tracking IDs.
+4. A virtual counting line determines In or Out crossings.
+5. A tracking ID is counted once for its processing session.
+6. Crossing events are stored in SQLite with category, direction and timestamp.
+7. The annotated output video and database analytics become available.
+
+Tracking IDs are scoped by session, so IDs from different videos do not conflict.
+
+## Database
+
+The application uses `database/baggage.db` and does not create a second database.
+
+The existing `baggage_events` table contains:
+
+```text
+event_id, session_id, tracking_id, category, direction, crossed_at
+```
+
+It has a unique constraint on `(session_id, tracking_id)`. `processing_sessions`
+stores video/session status and processing results.
+
+## Analytics
+
+The dashboard reads actual database records through `src/analytics.py`. It provides
+unique total counts, category counts, incoming/outgoing counts, hourly traffic,
+peak intervals, average flow and session-wise counts. Invalid timestamps and empty
+databases are handled safely.
+
+## API
+
+- `POST /process` — upload and queue a video
+- `GET /process/{session_id}/status` — processing status and result
+- `GET /api/dashboard` — KPI and chart analytics
+- `GET /api/events` — historical events
+- `GET /api/sessions` — processing sessions
+- `GET /outputs/{filename}` — annotated output video
+
+Dashboard filters use `session_id`, `category`, `direction`, `start_date`, and
+`end_date` query parameters.
+
+## Tests
 
 ```powershell
-python baggage_detector.py "path\to\video.mp4" --line-position 0.55
-python baggage_detector.py "path\to\video.mp4" --line-orientation vertical --line-position 0.50
+python -m unittest discover -s tests -v
 ```
 
-The dashboard has a **Horizontal line** or **Vertical line** button under the video
-selector. The line position accepts values from `0.05` to `0.95`; it is measured
-from the top for horizontal lines and from the left for vertical lines.
+Tests use temporary SQLite databases and do not modify production event records.
 
-## SQLite baggage events
+## Current limitations
 
-Importing `src.database` automatically creates `database/baggage.db` and the
-`baggage_events` table. Store and retrieve events with:
-
-```python
-from src.database import insert_baggage_event, get_baggage_events
-
-insert_baggage_event(
-    session_id="session-001",
-    tracking_id="101",
-    category="Suitcase",
-    direction="In",
-    crossed_at="2026-12-28 12:14:36",
-)
-
-events = get_baggage_events("session-001")
-```
-
-Run the database tests:
-
-```powershell
-.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
+- The dashboard relies on an internet connection for the Chart.js CDN.
+- Processing is limited to the configured local worker pool.
+- Direction is defined by movement across the counting line: movement toward the
+  bottom/right is recorded as `In`, while the reverse crossing is `Out`.
+- The model and tracking configuration are the existing project model; no retraining
+  or prediction/anomaly system is included.

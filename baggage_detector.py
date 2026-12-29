@@ -38,7 +38,8 @@ def create_writer(output_path, fps, width, height):
 
 
 def draw_annotations(frame, boxes, line_position, orientation,
-                     display_ids, next_id, seen, previous, counted, counts):
+                     display_ids, next_id, seen, previous, counted, counts,
+                     event_callback=None):
     """Draw detections and update line-crossing counts."""
     height, width = frame.shape[:2]
     line_x = int(width * line_position)
@@ -72,6 +73,12 @@ def draw_annotations(frame, boxes, line_position, orientation,
             if track_id not in counted:
                 counted.add(track_id)
                 counts[category] += 1
+                if event_callback is not None:
+                    event_callback(
+                        tracking_id=track_id,
+                        category=category.title(),
+                        direction="In" if current > previous[track_id] else "Out",
+                    )
         previous[track_id] = current
 
         label = f"{category} {float(box.conf[0]):.2f} ID:{display_ids[track_id]}"
@@ -92,7 +99,8 @@ def draw_annotations(frame, boxes, line_position, orientation,
 
 def process_video(video_path, output_path=None, model_name="yolov8n.pt",
                   show_window=True, confidence_threshold=0.35,
-                  line_position=0.55, line_orientation="horizontal"):
+                  line_position=0.55, line_orientation="horizontal",
+                  event_callback=None):
     """Detect, track, and count baggage crossing a virtual line."""
     video_path = Path(video_path)
     if not video_path.is_file():
@@ -135,6 +143,7 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
             draw_annotations(
                 frame, results[0].boxes, line_position, line_orientation,
                 display_ids, next_id, seen, previous, counted, counts,
+                event_callback=event_callback,
             )
 
             total = len(counted)

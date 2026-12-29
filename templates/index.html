@@ -3,45 +3,127 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Airport Baggage Detection</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <title>LuggageTrack Analytics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-    <main class="container">
-        <h1>Airport Baggage Detection</h1>
+    <header class="topbar">
+        <a class="brand" href="/">
+            <span class="brand-icon">LT</span>
+            <span>LuggageTrack<span class="accent">.AI</span></span>
+        </a>
+        <nav>
+            <a class="active" href="#overview">Dashboard</a>
+            <a href="#video-processing">Video Processing</a>
+            <a href="#analytics">Analytics</a>
+            <a href="#records">Historical Records</a>
+        </nav>
+        <div class="top-actions">
+            <span id="connection-status" class="status-pill">Connecting...</span>
+            <button id="refresh-button" class="button secondary">Refresh</button>
+        </div>
+    </header>
 
-        <form id="upload-form" class="upload-card">
-            <label for="video">Choose a baggage video</label>
-            <input id="video" name="video" type="file"
-                   accept="video/mp4,video/x-msvideo,video/quicktime,video/x-matroska" required>
+    <main>
+        <section class="page-heading">
+            <div>
+                <p class="eyebrow">AIRPORT BAGGAGE INTELLIGENCE</p>
+                <h1>Baggage Analytics Dashboard</h1>
+                <p>Real-time processing and historical analytics powered by your SQLite events.</p>
+            </div>
+            <label class="session-chip">Session <select id="session-filter"><option value="">All sessions</option></select></label>
+        </section>
 
-            <fieldset class="line-options">
-                <legend>Counting line direction</legend>
-                <label>
-                    <input type="radio" name="line_orientation" value="horizontal" checked>
-                    Horizontal line
+        <section id="overview" class="kpi-grid">
+            <article class="kpi-card"><span>Total baggage</span><strong id="kpi-total">0</strong><small>Unique crossings</small></article>
+            <article class="kpi-card blue"><span>Suitcases</span><strong id="kpi-suitcase">0</strong><small>Suitcase category</small></article>
+            <article class="kpi-card purple"><span>Backpacks</span><strong id="kpi-backpack">0</strong><small>Backpack category</small></article>
+            <article class="kpi-card amber"><span>Handbags</span><strong id="kpi-handbag">0</strong><small>Handbag category</small></article>
+            <article class="kpi-card green"><span>Incoming</span><strong id="kpi-incoming">0</strong><small>In direction</small></article>
+            <article class="kpi-card red"><span>Outgoing</span><strong id="kpi-outgoing">0</strong><small>Out direction</small></article>
+        </section>
+
+        <section id="video-processing" class="panel processing-panel">
+            <div class="panel-heading">
+                <div><p class="eyebrow">VIDEO PIPELINE</p><h2>Process a baggage video</h2></div>
+                <span id="processing-state" class="status-pill">Ready</span>
+            </div>
+            <form id="upload-form" class="processing-form">
+                <label class="file-drop">
+                    <span class="upload-icon">↑</span>
+                    <strong>Choose a baggage video</strong>
+                    <small>MP4, AVI, MOV or MKV</small>
+                    <input id="video" name="video" type="file" accept="video/*" required>
                 </label>
-                <label>
-                    <input type="radio" name="line_orientation" value="vertical">
-                    Vertical line
-                </label>
-            </fieldset>
+                <div class="form-controls">
+                    <label>Line direction
+                        <select name="line_orientation">
+                            <option value="horizontal">Horizontal</option>
+                            <option value="vertical">Vertical</option>
+                        </select>
+                    </label>
+                    <label>Line position
+                        <input name="line_position" type="number" min="0.05" max="0.95" step="0.05" value="0.55">
+                    </label>
+                    <button id="process-button" class="button primary" type="submit">Start Processing</button>
+                </div>
+            </form>
+            <div id="processing-status" class="processing-status" hidden>
+                <div class="progress-track"><div id="progress-bar"></div></div>
+                <p id="status-message">Queued...</p>
+            </div>
+            <div id="video-result" class="video-result" hidden>
+                <video id="output-video" controls></video>
+                <div class="result-summary">
+                    <h3>Processing complete</h3>
+                    <p id="result-details"></p>
+                </div>
+            </div>
+        </section>
 
-            <label for="line-position">Line position</label>
-            <input id="line-position" name="line_position" type="number"
-                   min="0.05" max="0.95" step="0.05" value="0.55"
-                   title="0.05 is near the top or left; 0.95 is near the bottom or right">
-            <button id="process-button" type="submit">Process Video</button>
-        </form>
+        <section id="analytics" class="analytics-grid">
+            <article class="panel chart-panel">
+                <div class="panel-heading"><div><p class="eyebrow">CATEGORY MIX</p><h2>Baggage category distribution</h2></div></div>
+                <canvas id="category-chart"></canvas>
+            </article>
+            <article class="panel chart-panel">
+                <div class="panel-heading"><div><p class="eyebrow">FLOW DIRECTION</p><h2>Incoming vs outgoing</h2></div></div>
+                <canvas id="direction-chart"></canvas>
+            </article>
+            <article class="panel chart-panel wide">
+                <div class="panel-heading"><div><p class="eyebrow">TIME SERIES</p><h2>Hourly baggage traffic</h2></div><span id="peak-label" class="status-pill">No peak data</span></div>
+                <canvas id="traffic-chart"></canvas>
+            </article>
+        </section>
 
-        <p id="status" class="status"></p>
+        <section class="panel filters-panel">
+            <div class="panel-heading"><div><p class="eyebrow">FILTERS</p><h2>Refine analytics and records</h2></div></div>
+            <div class="filter-grid">
+                <label>Date from<input id="date-from" type="date"></label>
+                <label>Date to<input id="date-to" type="date"></label>
+                <label>Category<select id="category-filter"><option value="">All categories</option><option>Suitcase</option><option>Backpack</option><option>Handbag</option></select></label>
+                <label>Direction<select id="direction-filter"><option value="">All directions</option><option value="In">Incoming</option><option value="Out">Outgoing</option></select></label>
+                <button id="apply-filters" class="button primary">Apply Filters</button>
+            </div>
+        </section>
 
-        <section id="result" class="result" hidden>
-            <p id="frame-count"></p>
-            <video id="output-video" controls></video>
+        <section id="records" class="panel records-panel">
+            <div class="panel-heading">
+                <div><p class="eyebrow">DATABASE RECORDS</p><h2>Historical baggage events</h2></div>
+                <input id="record-search" type="search" placeholder="Search records...">
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th data-sort="event_id">Event ID</th><th data-sort="session_id">Session</th><th data-sort="tracking_id">Tracking ID</th><th data-sort="category">Category</th><th data-sort="direction">Direction</th><th data-sort="crossed_at">Timestamp</th></tr></thead>
+                    <tbody id="records-body"></tbody>
+                </table>
+                <p id="empty-records" class="empty-state" hidden>No baggage events match the selected filters.</p>
+            </div>
         </section>
     </main>
 
-    <script src="/static/app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/static/js/dashboard.js"></script>
 </body>
 </html>
