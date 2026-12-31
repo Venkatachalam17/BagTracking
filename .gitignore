@@ -21,3 +21,6 @@ outputs/
 # Downloaded YOLO model weights
 *.pt
 yolov8n.pt
+
+# Generated SQLite database
+database/*.db
