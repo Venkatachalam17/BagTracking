@@ -41,7 +41,7 @@ def process_baggage_video(
         video_path,
         output_path=output_path,
         show_window=False,
-        confidence_threshold=0.35,
+        confidence_threshold=0.25,
         line_position=line_position,
         line_orientation=line_orientation,
         event_callback=save_crossing,

@@ -4,9 +4,11 @@ import unittest
 from pathlib import Path
 
 from src.database import (
+    clear_database,
     create_processing_session,
     get_baggage_events,
     get_processing_session,
+    get_processing_sessions,
     insert_baggage_event,
 )
 
@@ -78,6 +80,28 @@ class DatabaseTest(unittest.TestCase):
         session = get_processing_session("session-003", db_path=self.db_path)
         self.assertEqual(session["video_name"], "airport.mp4")
         self.assertEqual(session["status"], "queued")
+
+    def test_clear_database_removes_events_and_sessions(self):
+        create_processing_session(
+            "session-004",
+            "baggage.mp4",
+            "vertical",
+            0.5,
+            db_path=self.db_path,
+        )
+        insert_baggage_event(
+            "session-004",
+            301,
+            "Backpack",
+            "In",
+            "2026-12-28 12:30:00",
+            db_path=self.db_path,
+        )
+
+        clear_database(db_path=self.db_path)
+
+        self.assertEqual(get_baggage_events(db_path=self.db_path), [])
+        self.assertEqual(get_processing_sessions(db_path=self.db_path), [])
 
 
 if __name__ == "__main__":

@@ -1,127 +1,253 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LuggageTrack Analytics</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <title>bagTracker · Baggage Analytics</title>
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-    <header class="topbar">
-        <a class="brand" href="/">
-            <span class="brand-icon">LT</span>
-            <span>LuggageTrack<span class="accent">.AI</span></span>
-        </a>
-        <nav>
-            <a class="active" href="#overview">Dashboard</a>
-            <a href="#video-processing">Video Processing</a>
-            <a href="#analytics">Analytics</a>
-            <a href="#records">Historical Records</a>
-        </nav>
-        <div class="top-actions">
-            <span id="connection-status" class="status-pill">Connecting...</span>
-            <button id="refresh-button" class="button secondary">Refresh</button>
-        </div>
-    </header>
+    <div class="app-shell">
+        <aside class="sidebar" aria-label="Primary navigation">
+            <a class="sidebar-logo" href="/" title="bagTracker">
+                <span>BT</span>
+            </a>
 
-    <main>
-        <section class="page-heading">
-            <div>
-                <p class="eyebrow">AIRPORT BAGGAGE INTELLIGENCE</p>
-                <h1>Baggage Analytics Dashboard</h1>
-                <p>Real-time processing and historical analytics powered by your SQLite events.</p>
+            <nav class="sidebar-nav">
+                <a class="nav-item active" href="#overview-section" title="Analytics Overview">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="9" rx="2"/>
+                        <rect x="14" y="3" width="7" height="5" rx="2"/>
+                        <rect x="14" y="12" width="7" height="9" rx="2"/>
+                        <rect x="3" y="16" width="7" height="5" rx="2"/>
+                    </svg>
+                </a>
+                <a class="nav-item" href="#video-processing" title="Upload & Process Video">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                </a>
+                <a class="nav-item" href="#luggage-section" title="Luggage Category Mix">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>
+                        <path d="M22 12A10 10 0 0 0 12 2v10z"/>
+                    </svg>
+                </a>
+                <a class="nav-item" href="#records-section" title="Database Records">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+                    </svg>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button id="theme-toggle" class="nav-item theme-btn" type="button" title="Toggle Dark Mode" aria-label="Toggle Dark Mode">
+                    <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+                    </svg>
+                    <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" hidden>
+                        <circle cx="12" cy="12" r="5"/>
+                        <line x1="12" y1="1" x2="12" y2="3"/>
+                        <line x1="12" y1="21" x2="12" y2="23"/>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                        <line x1="1" y1="12" x2="3" y2="12"/>
+                        <line x1="21" y1="12" x2="23" y2="12"/>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+                    </svg>
+                </button>
             </div>
-            <label class="session-chip">Session <select id="session-filter"><option value="">All sessions</option></select></label>
-        </section>
+        </aside>
 
-        <section id="overview" class="kpi-grid">
-            <article class="kpi-card"><span>Total baggage</span><strong id="kpi-total">0</strong><small>Unique crossings</small></article>
-            <article class="kpi-card blue"><span>Suitcases</span><strong id="kpi-suitcase">0</strong><small>Suitcase category</small></article>
-            <article class="kpi-card purple"><span>Backpacks</span><strong id="kpi-backpack">0</strong><small>Backpack category</small></article>
-            <article class="kpi-card amber"><span>Handbags</span><strong id="kpi-handbag">0</strong><small>Handbag category</small></article>
-            <article class="kpi-card green"><span>Incoming</span><strong id="kpi-incoming">0</strong><small>In direction</small></article>
-            <article class="kpi-card red"><span>Outgoing</span><strong id="kpi-outgoing">0</strong><small>Out direction</small></article>
-        </section>
-
-        <section id="video-processing" class="panel processing-panel">
-            <div class="panel-heading">
-                <div><p class="eyebrow">VIDEO PIPELINE</p><h2>Process a baggage video</h2></div>
-                <span id="processing-state" class="status-pill">Ready</span>
-            </div>
-            <form id="upload-form" class="processing-form">
-                <label class="file-drop">
-                    <span class="upload-icon">↑</span>
-                    <strong>Choose a baggage video</strong>
-                    <small>MP4, AVI, MOV or MKV</small>
-                    <input id="video" name="video" type="file" accept="video/*" required>
-                </label>
-                <div class="form-controls">
-                    <label>Line direction
-                        <select name="line_orientation">
-                            <option value="horizontal">Horizontal</option>
-                            <option value="vertical">Vertical</option>
+        <div class="main-area">
+            <header class="topbar">
+                <div class="topbar-left">
+                    <h1>Analytics</h1>
+                    <div class="video-selector-pill">
+                        <span class="pill-dot"></span>
+                        <select id="session-filter" aria-label="Select processed video">
+                            <option value="">All videos</option>
                         </select>
-                    </label>
-                    <label>Line position
-                        <input name="line_position" type="number" min="0.05" max="0.95" step="0.05" value="0.55">
-                    </label>
-                    <button id="process-button" class="button primary" type="submit">Start Processing</button>
+                    </div>
                 </div>
-            </form>
-            <div id="processing-status" class="processing-status" hidden>
-                <div class="progress-track"><div id="progress-bar"></div></div>
-                <p id="status-message">Queued...</p>
-            </div>
-            <div id="video-result" class="video-result" hidden>
-                <video id="output-video" controls></video>
-                <div class="result-summary">
-                    <h3>Processing complete</h3>
-                    <p id="result-details"></p>
+                <div class="topbar-right">
+                    <div class="search-box">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="8"/>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                        </svg>
+                        <input id="record-search" type="search" placeholder="Search records...">
+                    </div>
+                    <a class="btn-dark-pill" href="#video-processing">+ New Video</a>
+                    <span id="connection-status" class="status-pill">Connecting...</span>
+                    <button id="refresh-button" class="icon-btn" type="button" title="Refresh data" aria-label="Refresh">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="23 4 23 10 17 10"/>
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                        </svg>
+                    </button>
                 </div>
-            </div>
-        </section>
+            </header>
 
-        <section id="analytics" class="analytics-grid">
-            <article class="panel chart-panel">
-                <div class="panel-heading"><div><p class="eyebrow">CATEGORY MIX</p><h2>Baggage category distribution</h2></div></div>
-                <canvas id="category-chart"></canvas>
-            </article>
-            <article class="panel chart-panel">
-                <div class="panel-heading"><div><p class="eyebrow">FLOW DIRECTION</p><h2>Incoming vs outgoing</h2></div></div>
-                <canvas id="direction-chart"></canvas>
-            </article>
-            <article class="panel chart-panel wide">
-                <div class="panel-heading"><div><p class="eyebrow">TIME SERIES</p><h2>Hourly baggage traffic</h2></div><span id="peak-label" class="status-pill">No peak data</span></div>
-                <canvas id="traffic-chart"></canvas>
-            </article>
-        </section>
+            <main>
+                <section id="overview-section" class="kpi-grid">
+                    <article class="kpi-card kpi-orange">
+                        <div class="kpi-top">
+                            <span>Total Bags Passed</span>
+                            <span class="kpi-badge">All Classes</span>
+                        </div>
+                        <strong id="kpi-total">0</strong>
+                        <small id="kpi-total-note">0 incoming · 0 outgoing</small>
+                    </article>
 
-        <section class="panel filters-panel">
-            <div class="panel-heading"><div><p class="eyebrow">FILTERS</p><h2>Refine analytics and records</h2></div></div>
-            <div class="filter-grid">
-                <label>Date from<input id="date-from" type="date"></label>
-                <label>Date to<input id="date-to" type="date"></label>
-                <label>Category<select id="category-filter"><option value="">All categories</option><option>Suitcase</option><option>Backpack</option><option>Handbag</option></select></label>
-                <label>Direction<select id="direction-filter"><option value="">All directions</option><option value="In">Incoming</option><option value="Out">Outgoing</option></select></label>
-                <button id="apply-filters" class="button primary">Apply Filters</button>
-            </div>
-        </section>
+                    <article class="kpi-card kpi-pink">
+                        <div class="kpi-top">
+                            <span>Suitcases</span>
+                            <span class="kpi-badge">Luggage</span>
+                        </div>
+                        <strong id="kpi-suitcase">0</strong>
+                        <small id="kpi-suitcase-note">0% of total bags</small>
+                    </article>
 
-        <section id="records" class="panel records-panel">
-            <div class="panel-heading">
-                <div><p class="eyebrow">DATABASE RECORDS</p><h2>Historical baggage events</h2></div>
-                <input id="record-search" type="search" placeholder="Search records...">
-            </div>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th data-sort="event_id">Event ID</th><th data-sort="session_id">Session</th><th data-sort="tracking_id">Tracking ID</th><th data-sort="category">Category</th><th data-sort="direction">Direction</th><th data-sort="crossed_at">Timestamp</th></tr></thead>
-                    <tbody id="records-body"></tbody>
-                </table>
-                <p id="empty-records" class="empty-state" hidden>No baggage events match the selected filters.</p>
-            </div>
-        </section>
-    </main>
+                    <article class="kpi-card kpi-blue">
+                        <div class="kpi-top">
+                            <span>Backpacks &amp; Handbags</span>
+                            <span class="kpi-badge">Carry-on</span>
+                        </div>
+                        <strong id="kpi-carryon">0</strong>
+                        <small id="kpi-carryon-note">0 backpacks · 0 handbags</small>
+                    </article>
+                </section>
+
+                <section id="video-processing" class="card processing-panel">
+                    <div class="card-header">
+                        <div>
+                            <p class="eyebrow">VIDEO PIPELINE</p>
+                            <h2>Upload &amp; Process Baggage Video</h2>
+                        </div>
+                        <span id="processing-state" class="status-pill">Ready</span>
+                    </div>
+                    <form id="upload-form" class="processing-form">
+                        <label class="file-drop">
+                            <span class="upload-icon">↑</span>
+                            <strong id="file-label">Choose a baggage video</strong>
+                            <small>MP4, AVI, MOV or MKV · Treated as a new DB session</small>
+                            <input id="video" name="video" type="file" accept="video/*" required>
+                        </label>
+                        <div class="form-controls">
+                            <label>Line direction
+                                <select name="line_orientation">
+                                    <option value="horizontal">Horizontal</option>
+                                    <option value="vertical">Vertical</option>
+                                </select>
+                            </label>
+                            <label>Line position
+                                <input name="line_position" type="number" min="0.05" max="0.95" step="0.05" value="0.55">
+                            </label>
+                            <button id="process-button" class="btn-dark-pill full-width" type="submit">Start Processing</button>
+                        </div>
+                    </form>
+                    <div id="processing-status" class="processing-status" hidden>
+                        <div class="progress-track"><div id="progress-bar"></div></div>
+                        <p id="status-message">Queued...</p>
+                    </div>
+                    <div id="video-result" class="video-result" hidden>
+                        <video id="output-video" controls></video>
+                        <div class="result-summary">
+                            <h3>Processing complete</h3>
+                            <p id="result-details"></p>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="luggage-section" class="analytics-grid">
+                    <article class="card category-panel">
+                        <div class="card-header">
+                            <div>
+                                <h2>Luggage Category Mix</h2>
+                                <p class="card-subtitle" id="category-scope">No video selected</p>
+                            </div>
+                            <strong class="mix-total" id="mix-total">0</strong>
+                        </div>
+                        <div class="category-chart-wrap">
+                            <div id="category-legend" class="category-legend"></div>
+                            <div class="pie-box">
+                                <canvas id="category-chart"></canvas>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="card direction-panel">
+                        <div class="card-header">
+                            <div>
+                                <h2>Direction Breakdown</h2>
+                                <p class="card-subtitle">Line crossing flow</p>
+                            </div>
+                        </div>
+                        <div class="direction-cards">
+                            <div class="direction-item">
+                                <div class="dir-stat-badge dir-in">
+                                    <strong id="direction-in-label">0</strong>
+                                    <span>IN</span>
+                                </div>
+                                <div class="dir-progress">
+                                    <div class="dir-label-row">
+                                        <span>Incoming</span>
+                                        <small id="direction-in-pct">0%</small>
+                                    </div>
+                                    <div class="direction-track"><i id="direction-in-bar"></i></div>
+                                </div>
+                            </div>
+                            <div class="direction-item">
+                                <div class="dir-stat-badge dir-out">
+                                    <strong id="direction-out-label">0</strong>
+                                    <span>OUT</span>
+                                </div>
+                                <div class="dir-progress">
+                                    <div class="dir-label-row">
+                                        <span>Outgoing</span>
+                                        <small id="direction-out-pct">0%</small>
+                                    </div>
+                                    <div class="direction-track"><i id="direction-out-bar"></i></div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </section>
+
+                <section id="records-section" class="card records-panel">
+                    <div class="card-header">
+                        <div>
+                            <h2>Baggage Events</h2>
+                            <p class="card-subtitle">Per-video database records</p>
+                        </div>
+                        <span id="records-count" class="status-pill">0 events</span>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Event ID</th>
+                                    <th>Video Session</th>
+                                    <th>Tracking ID</th>
+                                    <th>Category</th>
+                                    <th>Direction</th>
+                                    <th>Timestamp</th>
+                                </tr>
+                            </thead>
+                            <tbody id="records-body"></tbody>
+                        </table>
+                        <p id="empty-records" class="empty-state" hidden>No baggage events found for this video.</p>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="/static/js/dashboard.js"></script>

@@ -68,14 +68,18 @@ calculate_total_count = calculate_total_baggage_count
 
 
 def calculate_category_counts(dataframe: pd.DataFrame) -> dict[str, int]:
-    """Return counts for Suitcase, Backpack, and Handbag."""
+    """Return counts for the four supported baggage categories."""
     counts = {category: 0 for category in CATEGORIES}
     if dataframe is None or dataframe.empty or "category" not in dataframe:
         return counts
 
     categories = dataframe["category"].astype("string").str.strip()
     categories = categories.str.title().replace(
-        {"Suitcases": "Suitcase", "Backpacks": "Backpack", "Handbags": "Handbag"}
+        {
+            "Suitcases": "Suitcase",
+            "Backpacks": "Backpack",
+            "Handbags": "Handbag",
+        }
     )
     for category in CATEGORIES:
         counts[category] = int(categories.eq(category).sum())

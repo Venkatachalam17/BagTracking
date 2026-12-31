@@ -56,7 +56,11 @@ class AnalyticsTest(unittest.TestCase):
 
         self.assertEqual(
             calculate_category_counts(dataframe),
-            {"Suitcase": 2, "Backpack": 1, "Handbag": 1},
+            {
+                "Suitcase": 2,
+                "Backpack": 1,
+                "Handbag": 1,
+            },
         )
         self.assertEqual(
             calculate_incoming_outgoing_counts(dataframe),
@@ -91,7 +95,11 @@ class AnalyticsTest(unittest.TestCase):
         self.assertEqual(calculate_total_baggage_count(dataframe), 0)
         self.assertEqual(
             calculate_category_counts(dataframe),
-            {"Suitcase": 0, "Backpack": 0, "Handbag": 0},
+            {
+                "Suitcase": 0,
+                "Backpack": 0,
+                "Handbag": 0,
+            },
         )
         self.assertEqual(
             calculate_incoming_outgoing_counts(dataframe),

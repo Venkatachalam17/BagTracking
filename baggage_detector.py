@@ -3,18 +3,24 @@ from pathlib import Path
 
 import cv2
 
-
-BAG_CLASSES = {24: "backpack", 26: "handbag", 28: "suitcase"}
+from src.model_config import (
+    BAGGAGE_CATEGORIES,
+    category_name,
+    model_category_ids,
+    resolve_model_weights,
+)
 
 
 @lru_cache(maxsize=1)
-def load_model(model_name):
+def load_model(model_name=None):
     """Load and reuse the YOLO model."""
     try:
         from ultralytics import YOLO
     except ImportError:
         raise RuntimeError("Ultralytics is not installed. Run: pip install -r requirements.txt")
-    return YOLO(model_name)
+    model = YOLO(resolve_model_weights(model_name))
+    model.baggage_class_ids = model_category_ids(model)
+    return model
 
 
 def crossed_line(previous, current, line_position):
@@ -39,7 +45,7 @@ def create_writer(output_path, fps, width, height):
 
 def draw_annotations(frame, boxes, line_position, orientation,
                      display_ids, next_id, seen, previous, counted, counts,
-                     event_callback=None):
+                     event_callback=None, model=None):
     """Draw detections and update line-crossing counts."""
     height, width = frame.shape[:2]
     line_x = int(width * line_position)
@@ -47,7 +53,8 @@ def draw_annotations(frame, boxes, line_position, orientation,
 
     for box in boxes:
         class_id = int(box.cls[0])
-        if class_id not in BAG_CLASSES or box.id is None:
+        category = category_name(model, class_id)
+        if category is None or box.id is None:
             continue
 
         track_id = int(box.id[0])
@@ -62,8 +69,6 @@ def draw_annotations(frame, boxes, line_position, orientation,
         x1, y1, x2, y2 = map(int, box.xyxy[0])
         centre_x = (x1 + x2) // 2
         centre_y = (y1 + y2) // 2
-        category = BAG_CLASSES[class_id]
-
         if orientation == "vertical":
             current, virtual_position = centre_x, line_x
         else:
@@ -76,7 +81,7 @@ def draw_annotations(frame, boxes, line_position, orientation,
                 if event_callback is not None:
                     event_callback(
                         tracking_id=track_id,
-                        category=category.title(),
+                        category=category,
                         direction="In" if current > previous[track_id] else "Out",
                     )
         previous[track_id] = current
@@ -97,8 +102,8 @@ def draw_annotations(frame, boxes, line_position, orientation,
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
 
 
-def process_video(video_path, output_path=None, model_name="yolov8n.pt",
-                  show_window=True, confidence_threshold=0.35,
+def process_video(video_path, output_path=None, model_name=None,
+                  show_window=True, confidence_threshold=0.25,
                   line_position=0.55, line_orientation="horizontal",
                   event_callback=None):
     """Detect, track, and count baggage crossing a virtual line."""
@@ -124,9 +129,12 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
     writer = create_writer(output_path, fps, width, height)
 
     model = load_model(model_name)
+    baggage_class_ids = model_category_ids(model)
+    if not baggage_class_ids:
+        raise RuntimeError("The selected model does not contain supported baggage classes.")
     display_ids, seen, previous, counted = {}, {}, {}, set()
     next_id = [1]
-    counts = {"backpack": 0, "handbag": 0, "suitcase": 0}
+    counts = {category: 0 for category in BAGGAGE_CATEGORIES}
     frame_count = 0
 
     try:
@@ -137,18 +145,20 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
             frame_count += 1
 
             results = model.track(
-                frame, conf=confidence_threshold, classes=list(BAG_CLASSES),
-                imgsz=480, persist=True, tracker="bytetrack.yaml", verbose=False,
+                frame, conf=confidence_threshold, classes=baggage_class_ids,
+                imgsz=640, persist=True, tracker="bytetrack.yaml", verbose=False,
             )
             draw_annotations(
                 frame, results[0].boxes, line_position, line_orientation,
                 display_ids, next_id, seen, previous, counted, counts,
-                event_callback=event_callback,
+                event_callback=event_callback, model=model,
             )
 
             total = len(counted)
-            text = (f"TOTAL:{total}  Suitcases:{counts['suitcase']}  "
-                    f"Backpacks:{counts['backpack']}  Handbags:{counts['handbag']}")
+            text = (
+                f"TOTAL:{total}  Suitcases:{counts['Suitcase']}  "
+                f"Backpacks:{counts['Backpack']}  Handbags:{counts['Handbag']}"
+            )
             box_width = min(width - 30, 620)
             cv2.rectangle(frame, (15, 15), (15 + box_width, 55), (0, 0, 0), -1)
             cv2.putText(frame, text, (25, 43), cv2.FONT_HERSHEY_SIMPLEX,
@@ -191,9 +201,9 @@ if __name__ == "__main__":
         )
         print(f"Processed frames: {result['frame_count']}")
         print(f"Total baggage counted: {result['total_count']}")
-        print(f"Suitcases: {result['category_counts']['suitcase']}")
-        print(f"Backpacks: {result['category_counts']['backpack']}")
-        print(f"Handbags: {result['category_counts']['handbag']}")
+        print(f"Suitcases: {result['category_counts']['Suitcase']}")
+        print(f"Backpacks: {result['category_counts']['Backpack']}")
+        print(f"Handbags: {result['category_counts']['Handbag']}")
         print(f"Saved video: {result['output_video']}")
     except (FileNotFoundError, RuntimeError, ValueError) as error:
         print(f"Error: {error}")

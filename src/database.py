@@ -274,5 +274,18 @@ def get_baggage_events(
         raise RuntimeError(f"Could not retrieve baggage events: {error}") from error
 
 
+def clear_database(db_path: Optional[Union[str, Path]] = None) -> None:
+    """Delete all stored baggage events and processing sessions."""
+    path = _database_path(db_path)
+    create_database(path)
+    try:
+        with closing(sqlite3.connect(str(path))) as connection:
+            with connection:
+                connection.execute("DELETE FROM baggage_events")
+                connection.execute("DELETE FROM processing_sessions")
+    except sqlite3.Error as error:
+        raise RuntimeError(f"Could not clear the baggage database: {error}") from error
+
+
 # Make the database available automatically when this module is imported.
 create_database()
