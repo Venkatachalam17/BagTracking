@@ -31,7 +31,7 @@ def crossed_line(previous, current, line_position):
 def create_writer(output_path, fps, width, height):
     """Create an MP4 writer, using MP4V if H.264 is unavailable."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    for codec in ("avc1", "mp4v"):
+    for codec in ("mp4v", "avc1"):
         writer = cv2.VideoWriter(
             str(output_path),
             cv2.VideoWriter_fourcc(*codec),
