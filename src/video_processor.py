@@ -45,6 +45,8 @@ def process_baggage_video(
         line_position=line_position,
         line_orientation=line_orientation,
         event_callback=save_crossing,
+        frame_stride=2,
+        inference_size=480,
     )
     result["session_id"] = session_id
     result["output_video"] = str(output_path)

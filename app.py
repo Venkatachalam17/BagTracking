@@ -43,7 +43,7 @@ app = FastAPI(title="bagTracker Airport Baggage Analytics")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
-executor = ThreadPoolExecutor(max_workers=2)
+executor = ThreadPoolExecutor(max_workers=1)
 jobs: dict[str, dict[str, Any]] = {}
 jobs_lock = threading.Lock()
 

@@ -105,7 +105,7 @@ def draw_annotations(frame, boxes, line_position, orientation,
 def process_video(video_path, output_path=None, model_name=None,
                   show_window=True, confidence_threshold=0.25,
                   line_position=0.55, line_orientation="horizontal",
-                  event_callback=None):
+                  event_callback=None, frame_stride=2, inference_size=480):
     """Detect, track, and count baggage crossing a virtual line."""
     video_path = Path(video_path)
     if not video_path.is_file():
@@ -126,7 +126,7 @@ def process_video(video_path, output_path=None, model_name=None,
     fps = capture.get(cv2.CAP_PROP_FPS) or 30
     width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    writer = create_writer(output_path, fps, width, height)
+    writer = create_writer(output_path, fps / frame_stride, width, height)
 
     model = load_model(model_name)
     baggage_class_ids = model_category_ids(model)
@@ -138,15 +138,20 @@ def process_video(video_path, output_path=None, model_name=None,
     frame_count = 0
 
     try:
+        source_frame = 0
         while capture.isOpened():
             success, frame = capture.read()
             if not success:
                 break
+            source_frame += 1
+            if source_frame % frame_stride:
+                continue
             frame_count += 1
 
             results = model.track(
                 frame, conf=confidence_threshold, classes=baggage_class_ids,
-                imgsz=640, persist=True, tracker="bytetrack.yaml", verbose=False,
+                imgsz=inference_size, persist=True, tracker="bytetrack.yaml",
+                verbose=False,
             )
             draw_annotations(
                 frame, results[0].boxes, line_position, line_orientation,
