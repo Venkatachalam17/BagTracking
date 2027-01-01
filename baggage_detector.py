@@ -1,169 +1,168 @@
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
-import math
+
+from src.model_config import (
+    BAGGAGE_CATEGORIES,
+    category_name,
+    model_category_ids,
+    resolve_model_weights,
+)
 
 
-# COCO class IDs used by pretrained YOLO models.
-BAGGAGE_CLASS_IDS = {24, 26, 28}
-BAGGAGE_CLASS_NAMES = {
-    24: "backpack",
-    26: "handbag",
-    28: "suitcase",
-}
-
-
-def process_video(video_path, output_path=None, model_name="yolov8n.pt",
-                  show_window=True, confidence_threshold=0.15):
-    """Detect baggage in a video and save the annotated result."""
+@lru_cache(maxsize=1)
+def load_model(model_name=None):
+    """Load and reuse the YOLO model."""
     try:
         from ultralytics import YOLO
     except ImportError:
-        raise RuntimeError(
-            "Ultralytics is not installed. Run: pip install -r requirements.txt"
-        )
+        raise RuntimeError("Ultralytics is not installed. Run: pip install -r requirements.txt")
+    model = YOLO(resolve_model_weights(model_name))
+    model.baggage_class_ids = model_category_ids(model)
+    return model
 
+
+def crossed_line(previous, current, line_position):
+    """Return True when the object moves across the line in either direction."""
+    return previous is not None and (previous - line_position) * (current - line_position) < 0
+
+
+def create_writer(output_path, fps, width, height):
+    """Create an MP4 writer, using MP4V if H.264 is unavailable."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    for codec in ("avc1", "mp4v"):
+        writer = cv2.VideoWriter(
+            str(output_path),
+            cv2.VideoWriter_fourcc(*codec),
+            fps,
+            (width, height),
+        )
+        if writer.isOpened():
+            return writer
+    raise RuntimeError("Could not create the output video.")
+
+
+def draw_annotations(frame, boxes, line_position, orientation,
+                     display_ids, next_id, seen, previous, counted, counts,
+                     event_callback=None, model=None):
+    """Draw detections and update line-crossing counts."""
+    height, width = frame.shape[:2]
+    line_x = int(width * line_position)
+    line_y = int(height * line_position)
+
+    for box in boxes:
+        class_id = int(box.cls[0])
+        category = category_name(model, class_id)
+        if category is None or box.id is None:
+            continue
+
+        track_id = int(box.id[0])
+        seen[track_id] = seen.get(track_id, 0) + 1
+        if seen[track_id] < 3:
+            continue
+
+        if track_id not in display_ids:
+            display_ids[track_id] = next_id[0]
+            next_id[0] += 1
+
+        x1, y1, x2, y2 = map(int, box.xyxy[0])
+        centre_x = (x1 + x2) // 2
+        centre_y = (y1 + y2) // 2
+        if orientation == "vertical":
+            current, virtual_position = centre_x, line_x
+        else:
+            current, virtual_position = centre_y, line_y
+
+        if crossed_line(previous.get(track_id), current, virtual_position):
+            if track_id not in counted:
+                counted.add(track_id)
+                counts[category] += 1
+                if event_callback is not None:
+                    event_callback(
+                        tracking_id=track_id,
+                        category=category,
+                        direction="In" if current > previous[track_id] else "Out",
+                    )
+        previous[track_id] = current
+
+        label = f"{category} {float(box.conf[0]):.2f} ID:{display_ids[track_id]}"
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+        cv2.putText(frame, label, (x1, max(y1 - 10, 20)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+        cv2.circle(frame, (centre_x, centre_y), 4, (0, 255, 255), -1)
+
+    if orientation == "vertical":
+        cv2.line(frame, (line_x, 0), (line_x, height), (0, 0, 255), 3)
+        label_position = (max(line_x - 70, 20), 70)
+    else:
+        cv2.line(frame, (0, line_y), (width, line_y), (0, 0, 255), 3)
+        label_position = (20, max(line_y - 10, 30))
+    cv2.putText(frame, "COUNTING LINE", label_position,
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+
+
+def process_video(video_path, output_path=None, model_name=None,
+                  show_window=True, confidence_threshold=0.25,
+                  line_position=0.55, line_orientation="horizontal",
+                  event_callback=None):
+    """Detect, track, and count baggage crossing a virtual line."""
     video_path = Path(video_path)
     if not video_path.is_file():
         raise FileNotFoundError(f"Video file not found: {video_path}")
+    if not 0.05 <= line_position <= 0.95:
+        raise ValueError("line_position must be between 0.05 and 0.95")
+    if line_orientation not in ("horizontal", "vertical"):
+        raise ValueError("line_orientation must be 'horizontal' or 'vertical'")
 
-    if output_path is None:
-        output_dir = Path("outputs")
-        output_dir.mkdir(parents=True, exist_ok=True)
-        output_path = output_dir / f"{video_path.stem}_detected.mp4"
-    else:
-        output_path = Path(output_path)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-
+    output_path = Path(output_path) if output_path else (
+        Path("outputs") / f"{video_path.stem}_detected.mp4"
+    )
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
         capture.release()
         raise RuntimeError(f"Could not open video: {video_path}")
 
-    fps = capture.get(cv2.CAP_PROP_FPS)
+    fps = capture.get(cv2.CAP_PROP_FPS) or 30
     width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    if fps <= 0:
-        fps = 30
+    writer = create_writer(output_path, fps, width, height)
 
-    # H.264 is usually easier for browsers to play. MP4V is a safe fallback.
-    writer = cv2.VideoWriter(
-        str(output_path),
-        cv2.VideoWriter_fourcc(*"avc1"),
-        fps,
-        (width, height),
-    )
-    if not writer.isOpened():
-        writer = cv2.VideoWriter(
-            str(output_path),
-            cv2.VideoWriter_fourcc(*"mp4v"),
-            fps,
-            (width, height),
-        )
-    if not writer.isOpened():
-        capture.release()
-        writer.release()
-        raise RuntimeError("Could not create the output video.")
-
-    model = YOLO(model_name)
-    maximum_baggage_count = 0
-    next_track_id = 1
-    active_tracks = {}
-    seen_track_ids = set()
+    model = load_model(model_name)
+    baggage_class_ids = model_category_ids(model)
+    if not baggage_class_ids:
+        raise RuntimeError("The selected model does not contain supported baggage classes.")
+    display_ids, seen, previous, counted = {}, {}, {}, set()
+    next_id = [1]
+    counts = {category: 0 for category in BAGGAGE_CATEGORIES}
     frame_count = 0
 
     try:
-        while True:
+        while capture.isOpened():
             success, frame = capture.read()
             if not success:
                 break
-
             frame_count += 1
-            results = model(
-                frame,
-                conf=confidence_threshold,
-                classes=[24, 26, 28],
-                verbose=False,
+
+            results = model.track(
+                frame, conf=confidence_threshold, classes=baggage_class_ids,
+                imgsz=640, persist=True, tracker="bytetrack.yaml", verbose=False,
             )
-            baggage_count = 0
-            unmatched_tracks = set(active_tracks)
-            frame_track_ids = set()
-
-            for box in results[0].boxes:
-                class_id = int(box.cls[0])
-                if class_id not in BAGGAGE_CLASS_IDS:
-                    continue
-
-                confidence = float(box.conf[0])
-                x1, y1, x2, y2 = map(int, box.xyxy[0])
-                class_name = BAGGAGE_CLASS_NAMES[class_id]
-                center_x = (x1 + x2) // 2
-                center_y = (y1 + y2) // 2
-
-                # Match this box to a nearby box from the previous frame.
-                # This keeps the same bag from being counted repeatedly.
-                track_id = None
-                nearest_distance = max(width, height) * 0.12
-                for existing_id in unmatched_tracks:
-                    previous_x, previous_y, missed_frames = active_tracks[existing_id]
-                    distance = math.hypot(
-                        center_x - previous_x,
-                        center_y - previous_y,
-                    )
-                    if distance < nearest_distance:
-                        nearest_distance = distance
-                        track_id = existing_id
-
-                if track_id is None:
-                    track_id = next_track_id
-                    next_track_id += 1
-
-                unmatched_tracks.discard(track_id)
-                active_tracks[track_id] = (center_x, center_y, 0)
-                seen_track_ids.add(track_id)
-                frame_track_ids.add(track_id)
-                baggage_count = len(frame_track_ids)
-
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-                label = f"{class_name} {confidence:.2f}"
-                label = f"{label} ID:{track_id}"
-                cv2.putText(
-                    frame,
-                    label,
-                    (x1, max(y1 - 10, 20)),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.6,
-                    (0, 255, 0),
-                    2,
-                )
-
-            # A track can disappear briefly, so allow several missed frames.
-            for track_id in list(active_tracks):
-                if track_id not in frame_track_ids:
-                    previous_x, previous_y, missed_frames = active_tracks[track_id]
-                    missed_frames += 1
-                    if missed_frames > 10:
-                        del active_tracks[track_id]
-                    else:
-                        active_tracks[track_id] = (
-                            previous_x,
-                            previous_y,
-                            missed_frames,
-                        )
-
-            cv2.putText(
-                frame,
-                f"Baggage count: {len(seen_track_ids)}",
-                (20, 40),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.8,
-                (0, 0, 255),
-                2,
+            draw_annotations(
+                frame, results[0].boxes, line_position, line_orientation,
+                display_ids, next_id, seen, previous, counted, counts,
+                event_callback=event_callback, model=model,
             )
-            maximum_baggage_count = max(
-                maximum_baggage_count,
-                baggage_count,
+
+            total = len(counted)
+            text = (
+                f"TOTAL:{total}  Suitcases:{counts['Suitcase']}  "
+                f"Backpacks:{counts['Backpack']}  Handbags:{counts['Handbag']}"
             )
+            box_width = min(width - 30, 620)
+            cv2.rectangle(frame, (15, 15), (15 + box_width, 55), (0, 0, 0), -1)
+            cv2.putText(frame, text, (25, 43), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.65, (255, 255, 255), 2)
 
             writer.write(frame)
             if show_window:
@@ -178,22 +177,33 @@ def process_video(video_path, output_path=None, model_name="yolov8n.pt",
 
     return {
         "frame_count": frame_count,
-        "baggage_count": len(seen_track_ids) if seen_track_ids else maximum_baggage_count,
         "output_video": str(output_path),
+        "total_count": len(counted),
+        "category_counts": counts,
     }
 
 
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Detect baggage in a video.")
-    parser.add_argument("video", help="Path to the input video")
-    parser.add_argument("--output", help="Optional path for the annotated video")
+    parser = argparse.ArgumentParser(description="Track and count airport baggage.")
+    parser.add_argument("video")
+    parser.add_argument("--output")
+    parser.add_argument("--line-position", type=float, default=0.55)
+    parser.add_argument("--line-orientation", choices=("horizontal", "vertical"),
+                        default="horizontal")
     args = parser.parse_args()
 
     try:
-        result = process_video(args.video, args.output)
-        print(f"Maximum baggage count in one frame: {result['baggage_count']}")
+        result = process_video(
+            args.video, args.output, line_position=args.line_position,
+            line_orientation=args.line_orientation,
+        )
+        print(f"Processed frames: {result['frame_count']}")
+        print(f"Total baggage counted: {result['total_count']}")
+        print(f"Suitcases: {result['category_counts']['Suitcase']}")
+        print(f"Backpacks: {result['category_counts']['Backpack']}")
+        print(f"Handbags: {result['category_counts']['Handbag']}")
         print(f"Saved video: {result['output_video']}")
-    except (FileNotFoundError, RuntimeError) as error:
+    except (FileNotFoundError, RuntimeError, ValueError) as error:
         print(f"Error: {error}")
